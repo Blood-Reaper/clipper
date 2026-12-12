@@ -1,0 +1,42 @@
+# Secrets, API keys, and OAuth credentials
+config.json
+client_secret.json
+youtube_token.json
+.env
+.env.*
+
+# Generated clips, reports, and media files
+clips/
+*.mp4
+*.mkv
+*.webm
+*.mov
+*.avi
+*.part
+*.ytdl
+*.vtt
+*.srt
+
+# Local binaries (e.g., ffmpeg.exe >100MB, auto-provisioned at runtime)
+bin/
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
