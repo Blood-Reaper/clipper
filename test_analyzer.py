@@ -490,11 +490,11 @@ class TestTimestampValidation:
     def test_invalid_timestamps_filtered(self, mock_post):
         """Clips with end <= start should be filtered out."""
         clips_data = [
-            {"start_time": "01:30", "end_time": "01:00", "title": "Bad",
+            {"start_time": "00:12", "end_time": "00:08", "title": "Bad",
              "hook": "H", "virality_score": 80, "description": "D",
              "emotional_impact": "humor", "moment_category": "quote",
              "reasoning": "R", "suggested_caption": "C", "hashtags": []},
-            {"start_time": "02:00", "end_time": "02:30", "title": "Good",
+            {"start_time": "00:02", "end_time": "00:15", "title": "Good",
              "hook": "H", "virality_score": 70, "description": "D",
              "emotional_impact": "humor", "moment_category": "quote",
              "reasoning": "R", "suggested_caption": "C", "hashtags": []},

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
@@ -35,9 +36,15 @@ def get_authenticated_service(client_secrets_file: str = "client_secret.json"):
         creds = Credentials.from_authorized_user_file(TOKEN_FILE, SCOPES)
 
     if not creds or not creds.valid:
+        refreshed = False
         if creds and creds.expired and creds.refresh_token:
-            creds.refresh(Request())
-        else:
+            try:
+                creds.refresh(Request())
+                refreshed = True
+            except RefreshError:
+                # Token revoked/expired for good → fall back to a fresh consent flow
+                creds = None
+        if not refreshed:
             if not os.path.exists(client_secrets_file):
                 raise FileNotFoundError(
                     f"\n{'='*60}\n"
@@ -92,7 +99,8 @@ def upload_clip(
     # Add #Shorts tag for YouTube Shorts
     if is_short:
         if "#Shorts" not in title:
-            title = f"{title} #Shorts"
+            # Reserve room so truncation below can't cut the tag off
+            title = f"{title[:100 - len(' #Shorts')]} #Shorts"
         if "#Shorts" not in description:
             description = f"{description}\n\n#Shorts"
 
@@ -144,6 +152,14 @@ def upload_clip(
                 time.sleep(wait)
             else:
                 raise
+        except (httplib2.HttpLib2Error, ConnectionError, TimeoutError, OSError) as e:
+            # Dropped connection mid-upload: resumable uploads can simply continue
+            retry += 1
+            if retry > MAX_RETRIES:
+                raise
+            wait = 2**retry
+            print(f"  Network error ({e}), retrying in {wait}s...")
+            time.sleep(wait)
 
     video_id = response["id"]
     return {

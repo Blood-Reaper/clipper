@@ -1,0 +1,81 @@
+﻿<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipper — Video studio</title><link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script></head>
+<body>
+<header><a href="#create" class="brand"><span data-icon="logo"></span>Clipper</a>
+<nav><a href="#create">Create</a><a href="#settings">Settings</a><a href="#library">My clips</a><a href="#help">FAQ</a></nav>
+<a class="library-link" href="#library"><span data-icon="film"></span>Library <b id="total">0</b></a></header>
+<main>
+<form id="project">
+<section id="create">
+<div class="grid"></div><div class="aurora"><i></i><i></i><i></i></div><canvas id="dust"></canvas>
+<div class="hero">
+<div class="eyebrow"><i></i> AI VIDEO STUDIO</div>
+<h1>Turn videos into <em>clips.</em></h1>
+<p>Pick the moments, frame the shot and add word-by-word captions.</p>
+<div class="modes" role="group" aria-label="Choose a tool">
+<button type="button" data-mode="url" aria-pressed="true"><span data-icon="link"></span>Clip a video</button>
+<button type="button" data-mode="file" aria-pressed="false"><span data-icon="captions"></span>Add subtitles</button></div>
+<div class="composer">
+<div id="source"><span data-icon="youtube"></span><input aria-label="YouTube URL" type="url" placeholder="Paste a YouTube link" id="url" required autocomplete="off"></div>
+<label id="local" hidden><span data-icon="upload"></span><span id="filename">Choose a video or drop it here</span>
+<input id="file" type="file" accept=".mp4,.mov,.mkv,.avi,.webm,.m4v" aria-label="Select video"></label>
+<button class="primary" id="go"><span id="action">Create clips</span><span data-icon="arrow"></span></button>
+</div>
+<div class="quick"><a href="#settings" id="format"></a><a href="#settings" id="resolution"></a><a href="#settings" id="caption"></a><a href="#settings" aria-label="Edit settings"><span data-icon="sliders"></span></a></div>
+<div id="alert" role="alert"></div>
+</div>
+<div class="board" aria-hidden="true"><svg id="lines" viewBox="0 0 1100 240" preserveAspectRatio="none"></svg>
+<div class="cpu"><div><span data-icon="logo"></span></div></div></div>
+</section>
+<section id="settings" class="paper">
+<div class="wrap"><div class="section-label"><i></i> STUDIO SETTINGS</div>
+<h2 id="title">Shape your clips.</h2>
+<div class="settings-grid">
+<aside class="art"><canvas id="orb"></canvas><span class="artmark" data-icon="logo"></span>
+<div><small id="preset">VERTICAL VIDEO</small><strong id="spec">5 clips</strong><span id="details"></span></div></aside>
+<div class="controls">
+<div id="clipSettings">
+<label for="request">What should the clips cover?</label>
+<textarea rows="2" id="request" maxlength="900" placeholder="Try “10 shorts about the funniest moments” or “3 clips, 2–5 minutes each”"></textarea>
+<div class="row three">
+<label>Clips<input type="number" min="1" placeholder="Auto" id="clips"></label>
+<label>Min seconds<input type="number" min="1" placeholder="Auto" id="min-duration"></label>
+<label>Max seconds<input type="number" min="1" placeholder="Auto" id="max-duration"></label>
+</div>
+<div class="row">
+<label>Framing<select id="vertical"><option value="">From request</option><option value="scene">Smart vertical</option><option value="blur">Full frame · 9:16</option><option value="stack">Facecam stack</option><option value="track">Face tracking</option><option value="center">Center crop</option><option value="off">Original aspect</option></select></label>
+<label>Source quality<select id="quality"><option value="">From request</option><option>480p</option><option>720p</option><option>1080p</option><option>1440p</option><option>2160p</option><option value="best">Best available</option></select></label>
+</div></div>
+<div class="row">
+<label id="subfield">Subtitles<select id="subtitles"><option value="auto">Auto · highlighted</option><option value="whisper">Whisper · highlighted</option><option value="off">Off</option></select></label>
+<label>Speech language<select id="language"><option value="">Automatic</option><option value="en">English</option><option value="hi">Hindi</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="zh">Chinese</option><option value="ar">Arabic</option><option value="bn">Bengali</option><option value="ta">Tamil</option><option value="te">Telugu</option></select></label>
+</div>
+<details id="advanced"><summary>Processing options</summary>
+<div class="row"><label id="engfield">Selection<select id="engine"><option value="">AI + local fallback</option><option value="local">Local only</option><option value="ai">AI only</option></select></label>
+<label>Whisper model<select id="whisper-model"><option>base</option><option>tiny</option><option>small</option><option>medium</option><option>large-v3</option></select></label></div>
+<label id="fullfield"><input id="full" type="checkbox"> Scan the whole transcript</label>
+<p>Local selection keeps transcripts off OpenRouter. Additional Whisper models download on first use.</p>
+</details>
+<div class="form-actions"><button type="reset" class="plain">Reset settings</button><button type="button" class="black" id="apply">Back to source <span data-icon="up"></span></button></div>
+</div></div></div>
+</section>
+</form>
+<section id="library"><div class="wrap">
+<div class="section-label"><i></i> LIBRARY</div>
+<div class="heading"><h2>My clips</h2><button id="refresh" class="quiet" aria-label="Refresh library"><span data-icon="refresh"></span> Refresh</button></div>
+<div id="list"></div><button id="more" class="quiet" hidden>Show more</button>
+</div></section>
+<section id="help"><div class="wrap"><h2>Frequently asked questions</h2>
+<details><summary>How do I choose the length and number of clips?</summary><p>Describe the edit in Studio settings or enter the exact count and duration in seconds. Explicit controls override your request. The final count depends on the speech available and your length limits.</p></details>
+<details><summary>Can I add subtitles without cutting the video?</summary><p>Choose Add subtitles, select a local video and click Caption video. Whisper transcribes speech on this computer. Your video keeps its original framing.</p></details>
+<details><summary>Where do my files go?</summary><p>Exports stay in the clips folder beside the app. Your originals remain unchanged. The library plays MP4 files and lets you save copies. This studio never publishes to YouTube.</p></details>
+<details><summary>What runs on my computer?</summary><p>Framing, transcription and rendering run locally. YouTube links require internet access. AI selection sends transcript segments to OpenRouter when a key is configured. Choose Local only in Processing options to skip it.</p></details>
+<footer><a href="#create" class="brand"><span data-icon="logo"></span>Clipper</a><a href="#create">Back to top ↑</a></footer>
+</div></section>
+</main>
+<div id="status" role="status" hidden><div class="spinner"></div><div><b id="stage"></b><small id="elapsed"></small></div><button id="stop">Stop</button></div>
+<dialog id="player"><div><strong></strong><button aria-label="Close player" id="close">✕</button></div><video controls playsinline></video><a class="primary" download>Download video <span data-icon="download"></span></a></dialog>
+</body></html>

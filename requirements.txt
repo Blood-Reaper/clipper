@@ -1,4 +1,4 @@
-yt-dlp>=2024.0.0
+yt-dlp[default]>=2026.0.0
 requests>=2.31.0
 google-auth>=2.23.0
 google-auth-oauthlib>=1.1.0
@@ -6,3 +6,9 @@ google-api-python-client>=2.100.0
 rich>=13.0.0
 imageio-ffmpeg>=0.5.0
 pytest>=8.0.0
+httplib2>=0.22.0
+# Face tracking for vertical reframing (4.x ships the face-detector data; 5.x does not)
+opencv-python-headless>=4.8.0,<5
+# Sample face image used by reframer tests (test_reframer.py)
+scikit-image>=0.22.0
+faster-whisper>=1.1.0

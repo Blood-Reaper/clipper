@@ -7,8 +7,22 @@ import json
 import subprocess
 import re
 import shutil
+import sys
 import tempfile
 from pathlib import Path
+
+# Run yt-dlp through the current interpreter so it works even when the
+# venv isn't activated / the yt-dlp script isn't on PATH.
+YTDLP = [sys.executable, "-m", "yt_dlp"]
+
+_FFMPEG_NAME = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+
+
+def _add_to_path(directory: str) -> None:
+    """Prepend directory to PATH (cross-platform) if not already present."""
+    parts = os.environ.get("PATH", "").split(os.pathsep)
+    if directory not in parts:
+        os.environ["PATH"] = os.pathsep.join([directory] + parts)
 
 
 def get_ffmpeg_path() -> str:
@@ -16,7 +30,7 @@ def get_ffmpeg_path() -> str:
     Find or provision the ffmpeg executable.
     Checks:
       1. System PATH
-      2. Local project bin/ffmpeg.exe
+      2. Local project bin/ffmpeg(.exe)
       3. imageio-ffmpeg bundled binary
     """
     # 1. System PATH
@@ -24,13 +38,10 @@ def get_ffmpeg_path() -> str:
     if in_path:
         return in_path
 
-    # 2. Local bin/ffmpeg.exe
-    project_bin = os.path.abspath(os.path.join(os.path.dirname(__file__), "bin", "ffmpeg.exe"))
+    # 2. Local bin/ffmpeg(.exe)
+    project_bin = os.path.abspath(os.path.join(os.path.dirname(__file__), "bin", _FFMPEG_NAME))
     if os.path.exists(project_bin):
-        # Ensure bin is on PATH for child processes
-        bin_dir = os.path.dirname(project_bin)
-        if bin_dir not in os.environ.get("PATH", ""):
-            os.environ["PATH"] = f"{bin_dir};{os.environ.get('PATH', '')}"
+        _add_to_path(os.path.dirname(project_bin))
         return project_bin
 
     # 3. imageio-ffmpeg fallback
@@ -41,9 +52,8 @@ def get_ffmpeg_path() -> str:
             os.makedirs(os.path.dirname(project_bin), exist_ok=True)
             if not os.path.exists(project_bin):
                 shutil.copyfile(src, project_bin)
-            bin_dir = os.path.dirname(project_bin)
-            if bin_dir not in os.environ.get("PATH", ""):
-                os.environ["PATH"] = f"{bin_dir};{os.environ.get('PATH', '')}"
+                os.chmod(project_bin, 0o755)
+            _add_to_path(os.path.dirname(project_bin))
             return project_bin
     except Exception:
         pass
@@ -51,10 +61,29 @@ def get_ffmpeg_path() -> str:
     return "ffmpeg"
 
 
+def _js_runtime_args() -> list[str]:
+    """Return --js-runtimes flags for yt-dlp when a JS runtime (node/deno/bun) is available."""
+    candidates = [
+        ("deno", shutil.which("deno")),
+        ("node", shutil.which("node") or (
+            r"C:\Program Files\nodejs\node.exe"
+            if os.name == "nt" and os.path.exists(r"C:\Program Files\nodejs\node.exe")
+            else None
+        )),
+        ("bun", shutil.which("bun")),
+        ("quickjs", shutil.which("qjs")),
+    ]
+    for name, path in candidates:
+        if path:
+            return ["--js-runtimes", f"{name}:{path}"]
+    return []
+
+
 def fetch_metadata(url: str) -> dict:
     """Fetch video metadata WITHOUT downloading any video content."""
     cmd = [
-        "yt-dlp",
+        *YTDLP,
+        *_js_runtime_args(),
         "--dump-json",
         "--no-playlist",
         "--skip-download",
@@ -68,16 +97,19 @@ def fetch_metadata(url: str) -> dict:
     return {
         "video_id": info.get("id", "unknown"),
         "title": info.get("title", "untitled"),
-        "duration": info.get("duration", 0),
+        "duration": info.get("duration") or 0,
         "url": url,
-        "description": info.get("description", ""),
-        "channel": info.get("channel", ""),
-        "view_count": info.get("view_count", 0),
+        "description": info.get("description") or "",
+        "channel": info.get("channel") or "",
+        "view_count": info.get("view_count") or 0,
         "webpage_url": info.get("webpage_url", url),
+        # YouTube "Most replayed" graph: [{start_time, end_time, value 0-1}, ...]
+        "heatmap": info.get("heatmap") or [],
+        "is_live": bool(info.get("is_live")),
     }
 
 
-def extract_transcript(url: str, video_info: dict = None) -> str:
+def extract_transcript(url: str, video_info: dict = None, timed_words=None, language="en") -> str:
     """
     Extract transcript/subtitles WITHOUT downloading video.
     Tries: manual captions → auto-generated captions, json3 → vtt.
@@ -98,9 +130,10 @@ def extract_transcript(url: str, video_info: dict = None) -> str:
 
         for sub_flag, sub_fmt in attempts:
             cmd = [
-                "yt-dlp",
+                *YTDLP,
+                *_js_runtime_args(),
                 sub_flag,
-                "--sub-langs", "en",
+                "--sub-langs", language + ".*",  # en, en-US, en-GB, en-orig ...
                 "--sub-format", sub_fmt,
                 "--skip-download",
                 "--no-playlist",
@@ -109,9 +142,15 @@ def extract_transcript(url: str, video_info: dict = None) -> str:
             ]
             subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
 
-            for f in os.listdir(tmpdir):
+            for f in sorted(os.listdir(tmpdir)):
                 if f.endswith(f".{sub_fmt}"):
                     sub_file = os.path.join(tmpdir, f)
+                    if timed_words is not None:
+                        from speech import read_words
+                        parsed = read_words(sub_file)
+                        if not parsed:
+                            continue
+                        timed_words.extend(parsed)
                     if sub_fmt == "json3":
                         return _parse_json3_subs(sub_file)
                     else:
@@ -126,6 +165,7 @@ def download_section(
     end_seconds: float,
     output_path: str,
     padding: float = 1.0,
+    quality: str = "1080p",
 ) -> str:
     """
     Download ONLY a specific time range from a YouTube video using yt-dlp
@@ -152,28 +192,63 @@ def download_section(
     end_ts = _seconds_to_timestamp(actual_end)
 
     ffmpeg_path = get_ffmpeg_path()
-    ffmpeg_dir = os.path.dirname(ffmpeg_path) if os.path.isabs(ffmpeg_path) else None
 
     # yt-dlp --download-sections "*START-END" downloads only that range
     section_arg = f"*{start_ts}-{end_ts}"
+    escaped_out = output_path.replace("%", "%%")
+    js_args = _js_runtime_args()
+    limit = "" if quality == "best" else f"[height<={int(quality.rstrip('p'))}]"
+    primary_fmt = (
+        f"bestvideo{limit}[ext=mp4]+bestaudio[ext=m4a]/"
+        f"bestvideo{limit}+bestaudio/best{limit}"
+    )
+    fallback_fmt = f"best{limit}[ext=mp4]/best{limit}"
 
-    cmd = [
-        "yt-dlp",
-        "--ffmpeg-location", ffmpeg_path,
-        "-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
-        "--merge-output-format", "mp4",
-        "--download-sections", section_arg,
-        "--no-playlist",
-        "--force-keyframes-at-cuts",   # Clean cut at exact timestamps
-        "-o", output_path,
-        url,
+    def _build_cmd(fmt: str, extra_args: list[str] | None = None) -> list[str]:
+        return [
+            *YTDLP,
+            *js_args,
+            "--ffmpeg-location", ffmpeg_path,
+            "-f", fmt,
+            "--merge-output-format", "mp4",
+            "--download-sections", section_arg,
+            "--no-playlist",
+            "--force-keyframes-at-cuts",   # Clean cut at exact timestamps
+            *(extra_args or []),
+            # yt-dlp treats '%' in -o as an output-template escape; titles like
+            # "100% real" would otherwise break the download.
+            "-o", escaped_out,
+            url,
+        ]
+
+    attempts = [
+        _build_cmd(primary_fmt),
+        _build_cmd(primary_fmt, [
+            "--extractor-args", "youtube:player_client=android_vr,tv,web_safari",
+            "--remote-components", "ejs:github",
+        ]),
+        _build_cmd(fallback_fmt, [
+            "--extractor-args", "youtube:player_client=tv,android_vr",
+            "--remote-components", "ejs:github",
+        ]),
     ]
 
-    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+    result = subprocess.run(attempts[0], capture_output=True, text=True, encoding="utf-8")
+    if result.returncode != 0 and ("403" in result.stderr or "Forbidden" in result.stderr):
+        for retry_cmd in attempts[1:]:
+            result = subprocess.run(retry_cmd, capture_output=True, text=True, encoding="utf-8")
+            if result.returncode == 0:
+                break
 
     if result.returncode != 0:
+        hint = ""
+        if "403" in result.stderr or "Forbidden" in result.stderr:
+            hint = (
+                "\nHint: YouTube returned 403 Forbidden. Try updating yt-dlp "
+                "(pip install -U \"yt-dlp[default]\") or passing browser cookies."
+            )
         raise RuntimeError(
-            f"Failed to download section {start_ts}–{end_ts}:\n{result.stderr[-500:]}"
+            f"Failed to download section {start_ts}–{end_ts}:\n{result.stderr[-500:]}{hint}"
         )
 
     # yt-dlp may adjust the filename; find the actual output
@@ -229,6 +304,7 @@ def _parse_vtt_subs(filepath: str) -> str:
         content = f.read()
 
     lines = []
+    last_text = None
     pattern = r"(\d{2}:\d{2}:\d{2})\.\d{3}\s*-->"
     blocks = re.split(r"\n\n+", content)
 
@@ -247,7 +323,8 @@ def _parse_vtt_subs(filepath: str) -> str:
                 and not line.startswith("Language:")
             )
             text = re.sub(r"<[^>]+>", "", text).strip()
-            if text:
+            if text and text != last_text:
+                last_text = text
                 parts = timestamp.split(":")
                 mins = int(parts[0]) * 60 + int(parts[1])
                 secs = int(parts[2])
